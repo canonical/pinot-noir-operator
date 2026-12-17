@@ -1,0 +1,83 @@
+type: charm
+name: pinot-noir
+title: Pinot Noir
+summary: Team-focused Ubuntu development dashboard and background task runner.
+description: |
+  Deploys the Pinot Noir Django application as a machine workload.
+
+  The charm installs an immutable source resource, manages Gunicorn and
+  django-tasks database workers with systemd, and renders configuration from
+  Juju relations and secrets. PostgreSQL and ingress are required relations.
+links:
+  website: https://github.com/canonical/pinot-noir
+  source: https://github.com/canonical/pinot-noir-operator
+  issues: https://github.com/canonical/pinot-noir-operator/issues
+
+base: ubuntu@26.04
+platforms:
+  amd64:
+  arm64:
+
+assumes:
+  - juju >= 3.6
+
+parts:
+  charm:
+    plugin: uv
+    source: .
+    build-snaps:
+      - astral-uv
+
+charm-libs:
+  - lib: traefik_k8s.ingress
+    version: "2"
+
+resources:
+  pinot-noir-source:
+    type: file
+    filename: pinot-noir.tar.gz
+    description: |
+      A tar archive of the Pinot Noir source tree, including pyproject.toml,
+      uv.lock, manage.py, and the application files. Build it with
+      scripts/build-source-resource.sh.
+
+requires:
+  database:
+    interface: postgresql_client
+    limit: 1
+    optional: false
+  ingress:
+    interface: ingress
+    limit: 1
+    optional: false
+
+config:
+  options:
+    port:
+      type: int
+      default: 8000
+      description: TCP port on which Gunicorn listens and ingress connects.
+    gunicorn-workers:
+      type: int
+      default: 2
+      description: Number of Gunicorn worker processes.
+    gunicorn-timeout:
+      type: int
+      default: 120
+      description: Gunicorn worker timeout in seconds.
+    log-level:
+      type: string
+      default: info
+      description: Gunicorn log level (debug, info, warning, error, or critical).
+    task-queues:
+      type: string
+      default: "*"
+      description: |
+        Comma-separated django-tasks queues for the database worker, or "*" to
+        process every queue configured by the application.
+
+actions:
+  pause:
+    description: Stop the web and task-worker services without removing the workload.
+  resume:
+    description: Reconcile and restart the web and task-worker services.

@@ -1,0 +1,81 @@
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+
+[project]
+name = "pinot-noir"
+version = "0.0.1"
+requires-python = ">=3.13"
+
+dependencies = [
+    "charmlibs-systemd~=1.0",
+    "dpcharmlibs-interfaces~=1.2",
+    "ops~=3.8",
+    "pydantic>=2.12,<3",
+]
+
+[dependency-groups]
+# Dependencies of linting and static type checks
+lint = [
+    "ruff~=0.16",
+    "codespell>=2.4,<3",
+    "pyright>=1.1,<2",
+]
+# Dependencies of unit tests
+unit = [
+    "coverage[toml]>=7.15,<8",
+    "ops[testing]",  # uv will use the correct version based on the 'ops' dependency.
+    "pytest>=9.1,<10",
+]
+# Dependencies of integration tests
+integration = [
+    "jubilant>=1.11,<2",
+    "pytest>=9.1,<10",
+    "pytest-jubilant>=2.1,<3",
+]
+
+# Testing tools configuration
+[tool.coverage.run]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+log_cli_format = "%(levelname)s %(name)s %(message)s"
+filterwarnings = [
+    "error",
+    # dpcharmlibs-interfaces 1.2.2 uses Field(default=None) inside a type alias.
+    "ignore::pydantic.warnings.UnsupportedFieldAttributeWarning",
+]
+
+# Linting tools configuration
+[tool.ruff]
+line-length = 99
+lint.select = ["E", "W", "F", "C", "N", "D", "I001"]
+lint.ignore = [
+    "D105",
+    "D107",
+    "D203",
+    "D204",
+    "D213",
+    "D215",
+    "D400",
+    "D404",
+    "D406",
+    "D407",
+    "D408",
+    "D409",
+    "D413",
+]
+lint.per-file-ignores = {"tests/*" = ["D100","D101","D102","D103","D104"]}
+extend-exclude = ["__pycache__", "*.egg_info"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.codespell]
+skip = "build,lib,venv,icon.svg,.tox,.git,.mypy_cache,.ruff_cache,.coverage"
+
+[tool.pyright]
+include = ["src", "tests"]

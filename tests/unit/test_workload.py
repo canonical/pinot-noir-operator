@@ -108,6 +108,19 @@ def test_non_leader_prepare_only_collects_static(tmp_path: Path, monkeypatch: py
     assert run.call_args.args[0][-2:] == ["collectstatic", "--noinput"]
 
 
+def test_ensure_uv_uses_snap_library(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    workload = PinotNoirWorkload(tmp_path)
+    ensure_installed = MagicMock()
+    run = MagicMock()
+    monkeypatch.setattr(pinot_noir.snap, "ensure_installed", ensure_installed)
+    monkeypatch.setattr(workload, "_run", run)
+
+    workload._ensure_uv()
+
+    ensure_installed.assert_called_once_with("astral-uv", classic=True, update=False)
+    run.assert_not_called()
+
+
 def test_archive_extraction_rejects_parent_traversal(tmp_path: Path):
     archive = tmp_path / "unsafe.tar"
     with tarfile.open(archive, "w") as output:

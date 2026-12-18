@@ -15,7 +15,7 @@ import tarfile
 import tomllib
 from pathlib import Path, PurePosixPath
 
-from charmlibs import systemd
+from charmlibs import snap, systemd
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,6 @@ GROUP = "pinot-noir"
 WEB_SERVICE = "pinot-noir-web.service"
 WORKER_SERVICE = "pinot-noir-worker.service"
 SERVICES = (WEB_SERVICE, WORKER_SERVICE)
-UV_VERSION = "0.11.21"
 
 
 class PinotNoirWorkload:
@@ -39,8 +38,7 @@ class PinotNoirWorkload:
         self.install_dir = self.root / "opt" / "pinot-noir"
         self.releases_dir = self.install_dir / "releases"
         self.current = self.install_dir / "current"
-        self.bootstrap_dir = self.install_dir / "bootstrap"
-        self.uv_bin = self.bootstrap_dir / "bin" / "uv"
+        self.uv_bin = self.root / "snap" / "bin" / "uv"
         self.python_dir = self.install_dir / "python"
         self.config_dir = self.root / "etc" / "pinot-noir"
         self.environment_file = self.config_dir / "environment"
@@ -81,7 +79,7 @@ class PinotNoirWorkload:
         env = os.environ.copy() | {"DEBIAN_FRONTEND": "noninteractive"}
         self._run(["apt-get", "update"], env=env)
         self._run(
-            ["apt-get", "install", "--yes", "python3", "python3-venv", "git"],
+            ["apt-get", "install", "--yes", "python3", "git"],
             env=env,
         )
 
@@ -167,19 +165,8 @@ class PinotNoirWorkload:
                 target.chmod(member.mode & 0o777)
 
     def _ensure_uv(self) -> None:
-        if self.uv_bin.is_file():
-            return
-        self._run(["python3", "-m", "venv", str(self.bootstrap_dir)])
-        self._run(
-            [
-                str(self.bootstrap_dir / "bin" / "python"),
-                "-m",
-                "pip",
-                "install",
-                "--disable-pip-version-check",
-                f"uv=={UV_VERSION}",
-            ]
-        )
+        """Ensure Astral's classic uv snap is installed without refreshing it."""
+        snap.ensure_installed("astral-uv", classic=True, update=False)
 
     def _uv_environment(self) -> dict[str, str]:
         return os.environ.copy() | {

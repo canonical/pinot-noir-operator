@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 import ops
-from charmlibs import systemd
+from charmlibs import snap, systemd
 from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
 from dpcharmlibs.interfaces import (
     RequirerCommonModel,
@@ -103,7 +103,7 @@ class PinotNoirCharm(ops.CharmBase):
         except ops.ModelError:
             self.unit.status = ops.BlockedStatus("attach the pinot-noir-source file resource")
             return
-        except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        except (OSError, subprocess.CalledProcessError, snap.Error, ValueError) as error:
             logger.error("Pinot Noir installation failed: %s", error)
             self.unit.status = ops.WaitingStatus("installation failed; retrying")
             event.defer()

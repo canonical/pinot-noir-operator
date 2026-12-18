@@ -14,11 +14,13 @@ uv lock
 charmcraft pack
 ```
 
-The source installer uses uv to install Python 3.13 and the application's
-locked production dependencies. Units therefore need network access to the
-Python/uv distribution sites and package indexes during installation. The
-application's custom `collectstatic` command also downloads its pinned Vanilla
-CSS asset during release preparation.
+The source installer uses `charmlibs.snap.ensure_installed` to install the
+classic `astral-uv` snap when it is absent (without refreshing an existing
+installation), then uses uv to install Python 3.13 and the application's locked
+production dependencies. Units therefore need network
+access to the Snap Store, Python distribution sites, and package indexes during
+installation. The application's custom `collectstatic` command also downloads
+its pinned Vanilla CSS asset during release preparation.
 
 ## Deploy
 

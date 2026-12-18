@@ -9,7 +9,6 @@ requires-python = ">=3.13"
 dependencies = [
     "charmlibs-snap~=2.0",
     "charmlibs-systemd~=1.0",
-    "dpcharmlibs-interfaces~=1.2",
     "ops~=3.8",
     "pydantic>=2.12,<3",
 ]
@@ -46,8 +45,8 @@ minversion = "6.0"
 log_cli_format = "%(levelname)s %(name)s %(message)s"
 filterwarnings = [
     "error",
-    # dpcharmlibs-interfaces 1.2.2 uses Field(default=None) inside a type alias.
-    "ignore::pydantic.warnings.UnsupportedFieldAttributeWarning",
+    # data_platform_libs v0 calls this deprecated ops API internally.
+    'ignore:JujuVersion.from_environ\(\) is deprecated:DeprecationWarning',
 ]
 
 # Linting tools configuration

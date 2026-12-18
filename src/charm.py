@@ -14,13 +14,8 @@ from urllib.parse import urlsplit
 
 import ops
 from charmlibs import snap, systemd
+from charms.data_platform_libs.v0.data_interfaces import DatabaseRequires
 from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
-from dpcharmlibs.interfaces import (
-    RequirerCommonModel,
-    ResourceProviderModel,
-    ResourceRequirerEventHandler,
-)
-from pydantic import ValidationError
 
 import pinot_noir
 
@@ -62,11 +57,10 @@ class PinotNoirCharm(ops.CharmBase):
     def __init__(self, framework: ops.Framework):
         super().__init__(framework)
         self.workload = pinot_noir.PinotNoirWorkload()
-        self.database = ResourceRequirerEventHandler(
+        self.database = DatabaseRequires(
             self,
             relation_name="database",
-            requests=[RequirerCommonModel(resource="pinot_noir")],
-            response_model=ResourceProviderModel,
+            database_name="pinot_noir",
         )
         self.ingress = IngressPerAppRequirer(
             self,
@@ -81,9 +75,8 @@ class PinotNoirCharm(ops.CharmBase):
         framework.observe(self.on.install, self._on_install)
         framework.observe(self.on.upgrade_charm, self._on_install)
         framework.observe(self.on.stop, self._on_stop)
-        framework.observe(self.database.on.resource_created, self._reconcile)
+        framework.observe(self.database.on.database_created, self._reconcile)
         framework.observe(self.database.on.endpoints_changed, self._reconcile)
-        framework.observe(self.database.on.authentication_updated, self._reconcile)
         framework.observe(self.on.database_relation_changed, self._reconcile)
         framework.observe(self.on.database_relation_broken, self._reconcile)
         framework.observe(self.ingress.on.ready, self._reconcile)
@@ -211,32 +204,29 @@ class PinotNoirCharm(ops.CharmBase):
             raise RequiredRelationError("integrate with Charmed PostgreSQL: database")
         if relation.app is None:
             raise RelationNotReadyError("waiting for the PostgreSQL application")
+        # Relations created by the previous v1 client need an explicit v0 request
+        # because relation-created will not fire again after a charm refresh.
+        if self.unit.is_leader() and relation.data[self.app].get("database") != "pinot_noir":
+            relation.data[self.app]["database"] = "pinot_noir"
+        data = self.database.fetch_relation_data().get(relation.id, {})
+        resource = data.get("database")
+        endpoints = data.get("endpoints")
+        username = data.get("username")
+        password = data.get("password")
+        if not resource or not endpoints or not username or not password:
+            raise RelationNotReadyError("waiting for PostgreSQL credentials")
+        endpoint = endpoints.split(",", 1)[0]
         try:
-            responses = self.database.interface.build_model(
-                relation.id, component=relation.app
-            ).requests
-        except ValidationError as error:
-            raise RelationNotReadyError("waiting for valid PostgreSQL relation data") from error
-        for response in responses:
-            resource = response.resource
-            endpoints = response.endpoints
-            username = response.username
-            password = response.password
-            if not resource or not endpoints or not username or not password:
-                continue
-            endpoint = endpoints.split(",", 1)[0]
-            try:
-                hostname, port = endpoint.rsplit(":", 1)
-            except ValueError as error:
-                raise RelationNotReadyError("waiting for a valid PostgreSQL endpoint") from error
-            return {
-                "POSTGRESQL_DB_NAME": resource,
-                "POSTGRESQL_DB_USERNAME": username,
-                "POSTGRESQL_DB_PASSWORD": password,
-                "POSTGRESQL_DB_HOSTNAME": hostname.removeprefix("[").removesuffix("]"),
-                "POSTGRESQL_DB_PORT": port,
-            }
-        raise RelationNotReadyError("waiting for PostgreSQL credentials")
+            hostname, port = endpoint.rsplit(":", 1)
+        except ValueError as error:
+            raise RelationNotReadyError("waiting for a valid PostgreSQL endpoint") from error
+        return {
+            "POSTGRESQL_DB_NAME": resource,
+            "POSTGRESQL_DB_USERNAME": username,
+            "POSTGRESQL_DB_PASSWORD": password,
+            "POSTGRESQL_DB_HOSTNAME": hostname.removeprefix("[").removesuffix("]"),
+            "POSTGRESQL_DB_PORT": port,
+        }
 
     def _ingress_url(self) -> str:
         if self.model.get_relation("ingress") is None:

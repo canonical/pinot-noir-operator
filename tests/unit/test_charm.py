@@ -1,7 +1,6 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
-import json
 from unittest.mock import MagicMock
 
 import pytest
@@ -145,7 +144,7 @@ def test_invalid_worker_count_blocks(workload: MagicMock):
     workload.stop.assert_called_once_with()
 
 
-def test_database_relation_created_writes_v1_request(workload: MagicMock):
+def test_database_relation_writes_v0_request(workload: MagicMock):
     database = testing.Relation(
         endpoint="database",
         interface="postgresql_client",
@@ -159,12 +158,25 @@ def test_database_relation_created_writes_v1_request(workload: MagicMock):
     )
 
     local_data = state_out.get_relation(database.id).local_app_data
-    assert local_data["version"] == "v1"
-    requests = json.loads(local_data["requests"])
-    assert len(requests) == 1
-    assert requests[0]["resource"] == "pinot_noir"
-    assert requests[0]["request-id"]
-    assert requests[0]["salt"]
+    assert local_data["database"] == "pinot_noir"
+
+
+def test_existing_v1_relation_is_upgraded_to_v0_request(workload: MagicMock):
+    database = testing.Relation(
+        endpoint="database",
+        interface="postgresql_client",
+        remote_app_name="postgresql",
+        local_app_data={"version": "v1", "requests": "[]"},
+    )
+    ctx = testing.Context(PinotNoirCharm)
+
+    state_out = ctx.run(
+        ctx.on.start(),
+        testing.State(leader=True, relations={database}),
+    )
+
+    local_data = state_out.get_relation(database.id).local_app_data
+    assert local_data["database"] == "pinot_noir"
 
 
 def test_database_relation_data_is_mapped_to_paas_environment(
@@ -180,18 +192,9 @@ def test_database_relation_data_is_mapped_to_paas_environment(
         interface="postgresql_client",
         remote_app_name="postgresql",
         remote_app_data={
-            "version": "v1",
-            "requests": json.dumps(
-                [
-                    {
-                        "resource": "pinot_noir",
-                        "request-id": "request-1",
-                        "salt": "salt-1",
-                        "endpoints": "10.20.30.40:5432",
-                        "secret-user": database_secret.id,
-                    }
-                ]
-            ),
+            "database": "pinot_noir",
+            "endpoints": "10.20.30.40:5432",
+            "secret-user": database_secret.id,
         },
     )
     ctx = testing.Context(PinotNoirCharm)

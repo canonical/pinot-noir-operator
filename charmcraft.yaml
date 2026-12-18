@@ -77,6 +77,22 @@ config:
         process every queue configured by the application.
 
 actions:
+  create-superuser:
+    description: Create a Django superuser using manage.py createsuperuser.
+    params:
+      username:
+        type: string
+        description: Username for the new superuser.
+      email:
+        type: string
+        description: Email address for the new superuser.
+      password-secret:
+        type: string
+        description: URI of a Juju secret containing a non-empty password key.
+    required:
+      - username
+      - email
+      - password-secret
   pause:
     description: Stop the web and task-worker services without removing the workload.
   resume:

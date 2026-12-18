@@ -209,6 +209,67 @@ def test_database_relation_data_is_mapped_to_paas_environment(
     assert environment["POSTGRESQL_DB_PORT"] == "5432"
 
 
+def test_create_superuser_uses_secret_password_without_exposing_it(
+    monkeypatch: pytest.MonkeyPatch, workload: MagicMock
+):
+    make_ready(monkeypatch)
+    password_secret = testing.Secret(
+        tracked_content={"password": "super-secret-password"},
+        owner=None,
+    )
+    ctx = testing.Context(PinotNoirCharm)
+
+    ctx.run(
+        ctx.on.action(
+            "create-superuser",
+            params={
+                "username": "admin",
+                "email": "admin@example.com",
+                "password-secret": password_secret.id,
+            },
+        ),
+        testing.State(leader=True, secrets={password_secret}),
+    )
+
+    workload.manage.assert_called_once_with(
+        "createsuperuser",
+        "--noinput",
+        "--username",
+        "admin",
+        "--email",
+        "admin@example.com",
+        environment=workload.manage.call_args.kwargs["environment"],
+    )
+    environment = workload.manage.call_args.kwargs["environment"]
+    assert environment["DJANGO_SUPERUSER_PASSWORD"] == "super-secret-password"
+    assert ctx.action_results == {
+        "username": "admin",
+        "email": "admin@example.com",
+        "result": "superuser created",
+    }
+    assert "super-secret-password" not in str(ctx.action_results)
+
+
+def test_create_superuser_rejects_secret_without_password(workload: MagicMock):
+    password_secret = testing.Secret(tracked_content={"not-password": "value"}, owner=None)
+    ctx = testing.Context(PinotNoirCharm)
+
+    with pytest.raises(testing.ActionFailed, match="must contain a non-empty password key"):
+        ctx.run(
+            ctx.on.action(
+                "create-superuser",
+                params={
+                    "username": "admin",
+                    "email": "admin@example.com",
+                    "password-secret": password_secret.id,
+                },
+            ),
+            testing.State(leader=True, secrets={password_secret}),
+        )
+
+    workload.manage.assert_not_called()
+
+
 def test_pause_action_stops_services(workload: MagicMock):
     ctx = testing.Context(PinotNoirCharm)
 

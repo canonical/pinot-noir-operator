@@ -68,6 +68,26 @@ Available configuration:
 Use `juju run pinot-noir/0 pause` to stop both services and
 `juju run pinot-noir/0 resume` to reconcile and restart them.
 
+## Create the initial administrator
+
+Create a Juju secret containing the desired password and grant it to the
+application.
+
+```sh
+juju add-secret pinot-noir-admin password#file=/secure/path/admin-password.txt
+juju grant-secret <secret-uri> pinot-noir
+juju run pinot-noir/0 create-superuser \
+  username=admin \
+  email=admin@example.com \
+  password-secret=<secret-uri>
+```
+
+The action runs `manage.py createsuperuser --noinput` with the password passed
+through `DJANGO_SUPERUSER_PASSWORD`. It requires the same installed source,
+PostgreSQL relation, and ingress URL as the running workload. Remove the
+password secret with `juju remove-secret <secret-uri>` after the account has
+been created, unless it is needed again.
+
 ## Upgrade
 
 Build a new resource and charm, then attach both during refresh:

@@ -90,6 +90,7 @@ class PinotNoirCharm(ops.CharmBase):
         framework.observe(self.ingress.on.revoked, self._reconcile)
         framework.observe(self.on.ingress_relation_broken, self._reconcile)
         framework.observe(self.on.secret_changed, self._reconcile)
+        framework.observe(self.on["create-superuser"].action, self._on_create_superuser)
         framework.observe(self.on["pause"].action, self._on_pause_action)
         framework.observe(self.on["resume"].action, self._on_resume_action)
 
@@ -285,6 +286,49 @@ class PinotNoirCharm(ops.CharmBase):
         if not all(content.get(key) for key in ("secret-key", "field-encryption-key")):
             raise RelationNotReadyError("waiting for complete Django secrets")
         return content
+
+    def _on_create_superuser(self, event: ops.ActionEvent) -> None:
+        """Create a superuser without exposing its password in action data."""
+        if not self.workload.installed:
+            event.fail("Pinot Noir source is not installed")
+            return
+        username = str(event.params.get("username", "")).strip()
+        email = str(event.params.get("email", "")).strip()
+        if not username or not email:
+            event.fail("username and email must not be empty")
+            return
+        secret_id = str(event.params.get("password-secret", ""))
+        try:
+            secret = self.model.get_secret(id=secret_id)
+            password = secret.get_content(refresh=True).get("password", "")
+        except ops.ModelError as error:
+            logger.info("Could not read the superuser password secret: %s", error)
+            event.fail("password-secret was not found or is not granted to pinot-noir")
+            return
+        if not password:
+            event.fail("password-secret must contain a non-empty password key")
+            return
+
+        try:
+            environment = self._environment(self._database_environment(), self._ingress_url())
+            environment["DJANGO_SUPERUSER_PASSWORD"] = password
+            self.workload.manage(
+                "createsuperuser",
+                "--noinput",
+                "--username",
+                username,
+                "--email",
+                email,
+                environment=environment,
+            )
+        except (ops.ModelError, RequiredRelationError, RelationNotReadyError) as error:
+            event.fail(f"could not create superuser: {error}")
+            return
+        except (OSError, subprocess.CalledProcessError) as error:
+            logger.error("Django createsuperuser failed: %s", error)
+            event.fail("could not create superuser; check juju debug-log")
+            return
+        event.set_results({"username": username, "email": email, "result": "superuser created"})
 
     def _on_pause_action(self, event: ops.ActionEvent) -> None:
         """Stop both services until the resume action is run."""

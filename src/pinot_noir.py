@@ -12,9 +12,9 @@ import shlex
 import shutil
 import subprocess
 import tarfile
+import tomllib
 from pathlib import Path, PurePosixPath
 
-import tomllib
 from charmlibs import systemd
 
 logger = logging.getLogger(__name__)
@@ -322,6 +322,10 @@ WantedBy=multi-user.target
             self.scheduler_marker.touch()
             shutil.chown(self.scheduler_marker, USER, GROUP)
         self._write(self.prepared_revision_file, revision + "\n", 0o600, group=GROUP)
+
+    def manage(self, *arguments: str, environment: dict[str, str]) -> None:
+        """Run a management command as the unprivileged application user."""
+        self._management(*arguments, environment=environment, as_user=True)
 
     def _management(self, *arguments: str, environment: dict[str, str], as_user: bool) -> None:
         command = [

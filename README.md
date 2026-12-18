@@ -70,6 +70,28 @@ Available configuration:
 Use `juju run pinot-noir/0 pause` to stop both services and
 `juju run pinot-noir/0 resume` to reconcile and restart them.
 
+## Enable Google OAuth login
+
+Create one Juju secret containing both OAuth web-client credentials, grant it to
+Pinot Noir, and reference it with the `google-oauth-secret` config option:
+
+```sh
+juju add-secret pinot-noir-google-oauth \
+  client-id=<google-oauth-client-id> \
+  client-secret=<google-oauth-client-secret>
+juju grant-secret <secret-uri> pinot-noir
+juju config pinot-noir google-oauth-secret=<secret-uri>
+```
+
+The charm maps these keys to `GOOGLE_OAUTH_CLIENT_ID` and
+`GOOGLE_OAUTH_CLIENT_SECRET` in the service environment. Configure the Google
+OAuth client's authorized redirect URI as `<ingress-url>/oidc/callback/`.
+Pinot Noir matches Google users to existing active users by verified email; it
+does not automatically create users.
+
+Use `juju update-secret <secret-uri> ...` to rotate the credentials. To disable
+Google OAuth, run `juju config pinot-noir --reset google-oauth-secret`.
+
 ## Create the initial administrator
 
 Create a Juju secret containing the desired password and grant it to the

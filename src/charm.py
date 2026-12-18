@@ -254,7 +254,7 @@ class PinotNoirCharm(ops.CharmBase):
         hostname = urlsplit(base_url).hostname
         if hostname is None:  # Guarded by _ingress_url; keeps static type checking precise.
             raise RelationNotReadyError("waiting for a valid ingress hostname")
-        return {
+        environment = {
             "DJANGO_SETTINGS_MODULE": "pinot_noir.settings.production",
             "DJANGO_SECRET_KEY": django["secret-key"],
             "DJANGO_FIELD_ENCRYPTION_KEY_VALUE": django["field-encryption-key"],
@@ -264,6 +264,28 @@ class PinotNoirCharm(ops.CharmBase):
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONPATH": str(self.workload.current),
             **database,
+        }
+        environment.update(self._google_oauth_environment())
+        return environment
+
+    def _google_oauth_environment(self) -> dict[str, str]:
+        """Read optional Google OIDC credentials from a user-owned Juju secret."""
+        secret_id = self.config.get("google-oauth-secret")
+        if not secret_id:
+            return {}
+        try:
+            content = self.model.get_secret(id=str(secret_id)).get_content(refresh=True)
+        except ops.ModelError as error:
+            raise ConfigurationError(
+                "google-oauth-secret was not found or is not granted to pinot-noir"
+            ) from error
+        if not all(content.get(key) for key in ("client-id", "client-secret")):
+            raise ConfigurationError(
+                "google-oauth-secret must contain non-empty client-id and client-secret keys"
+            )
+        return {
+            "GOOGLE_OAUTH_CLIENT_ID": content["client-id"],
+            "GOOGLE_OAUTH_CLIENT_SECRET": content["client-secret"],
         }
 
     def _django_secrets(self) -> dict[str, str]:
@@ -321,7 +343,12 @@ class PinotNoirCharm(ops.CharmBase):
                 email,
                 environment=environment,
             )
-        except (ops.ModelError, RequiredRelationError, RelationNotReadyError) as error:
+        except (
+            ops.ModelError,
+            ConfigurationError,
+            RequiredRelationError,
+            RelationNotReadyError,
+        ) as error:
             event.fail(f"could not create superuser: {error}")
             return
         except (OSError, subprocess.CalledProcessError) as error:

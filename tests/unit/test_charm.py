@@ -209,6 +209,52 @@ def test_database_relation_data_is_mapped_to_paas_environment(
     assert environment["POSTGRESQL_DB_PORT"] == "5432"
 
 
+def test_google_oauth_secret_is_mapped_to_environment(
+    monkeypatch: pytest.MonkeyPatch, workload: MagicMock
+):
+    make_ready(monkeypatch)
+    oauth_secret = testing.Secret(
+        tracked_content={"client-id": "client.example", "client-secret": "oauth-secret"},
+        owner=None,
+    )
+    ctx = testing.Context(PinotNoirCharm)
+
+    ctx.run(
+        ctx.on.config_changed(),
+        testing.State(
+            leader=True,
+            config={"google-oauth-secret": oauth_secret.id},
+            secrets={oauth_secret},
+        ),
+    )
+
+    environment = workload.configure.call_args.args[0]
+    assert environment["GOOGLE_OAUTH_CLIENT_ID"] == "client.example"
+    assert environment["GOOGLE_OAUTH_CLIENT_SECRET"] == "oauth-secret"
+
+
+def test_incomplete_google_oauth_secret_blocks(
+    monkeypatch: pytest.MonkeyPatch, workload: MagicMock
+):
+    make_ready(monkeypatch)
+    oauth_secret = testing.Secret(tracked_content={"client-id": "client.example"}, owner=None)
+    ctx = testing.Context(PinotNoirCharm)
+
+    state_out = ctx.run(
+        ctx.on.config_changed(),
+        testing.State(
+            leader=True,
+            config={"google-oauth-secret": oauth_secret.id},
+            secrets={oauth_secret},
+        ),
+    )
+
+    assert state_out.unit_status == testing.BlockedStatus(
+        "google-oauth-secret must contain non-empty client-id and client-secret keys"
+    )
+    workload.stop.assert_called_once_with()
+
+
 def test_create_superuser_uses_secret_password_without_exposing_it(
     monkeypatch: pytest.MonkeyPatch, workload: MagicMock
 ):

@@ -53,6 +53,11 @@ requires:
 
 config:
   options:
+    google-oauth-secret:
+      type: secret
+      description: |
+        Optional Juju secret containing non-empty client-id and client-secret
+        keys for Google OpenID Connect authentication.
     port:
       type: int
       default: 8000
